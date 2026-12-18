@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   NATIVE_XLM,
   tokenContractId,
@@ -58,6 +58,7 @@ export default function StreamForm({
   onCreate,
   submitting = false,
   sender,
+  presetRequest = null,
 }: {
   onCreate: (args: StreamArgs) => Promise<void>;
   /**
@@ -72,6 +73,13 @@ export default function StreamForm({
    * and unit tests depend on. Normal callers omit it and drive `busy` via submit.
    */
   submitting?: boolean;
+  /**
+   * Employer onboarding preset (issue #903): prefills duration/cancelable
+   * with editable values and moves focus to the recipient field. A preset
+   * never submits and never touches recipient, token, or amount. The
+   * nonce lets the same preset be applied again.
+   */
+  presetRequest?: { nonce: number; days: string; cancelable: boolean } | null;
 }) {
   const [asset, setAsset] = useState<AssetChoice>("native");
   const [contractMeta, setContractMeta] = useState<AssetMeta | null>(null);
@@ -83,6 +91,19 @@ export default function StreamForm({
     cancelable: true,
   });
   const [busy, setBusy] = useState(submitting);
+  const recipientRef = useRef<HTMLInputElement>(null);
+  const appliedPresetNonce = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!presetRequest || appliedPresetNonce.current === presetRequest.nonce) return;
+    appliedPresetNonce.current = presetRequest.nonce;
+    setArgs((prev) => ({
+      ...prev,
+      days: presetRequest.days,
+      cancelable: presetRequest.cancelable,
+    }));
+    recipientRef.current?.focus();
+  }, [presetRequest]);
   const [policy, setPolicy] = useState<StreamPolicyView | null>(null);
   // Per-field messages, shown at the field (and announced via role="alert").
   // Empty until a field is blurred or submit is attempted, so the resting
@@ -367,6 +388,8 @@ export default function StreamForm({
             <span className="sr-only">({t("form.required")})</span>
           </label>
           <input
+            ref={recipientRef}
+            data-stream-recipient
             id={recipientId}
             type="text"
             required
