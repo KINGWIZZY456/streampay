@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   createStream,
+  createStreamFromTemplate,
   createStreams,
   withdrawFromStream,
   withdrawMaxFromStream,
@@ -40,6 +43,8 @@ import {
   type StreamPreset,
 } from "@/lib/employer-onboarding";
 import { defaultNetworkWarningStore } from "@/lib/network";
+import { loadStreamIds, saveStreamId } from "@/lib/storage";
+import { rememberRecentRecipient } from "@/lib/address-book";
 import { useStreamEvents, toStreamView } from "@/lib/useStreamEvents";
 import {
   normalizeStreamStatus,
@@ -53,17 +58,33 @@ import PayrollPlanningPanel from "@/components/PayrollPlanningPanel";
 import RecipientOnboardingChecklist from "@/components/RecipientOnboardingChecklist";
 import StreamList from "@/components/StreamList";
 import TaxLotExport from "@/components/TaxLotExport";
+import PayslipPanel from "@/components/PayslipPanel";
 import WalletButton from "@/components/WalletButton";
 import LandingPage from "@/components/landing/LandingPage";
 import { useToast } from "@/components/toast";
 import { CommandPalette, ShortcutHelp } from "@/components/CommandPalette";
 import EmployerOnboarding from "@/components/EmployerOnboarding";
 import { useTheme } from "@/components/ThemeProvider";
+import {
+  GALLERY_COPY as galleryCopy,
+  hasInstantiateHandoffParams,
+  parseInstantiateHandoffParams,
+} from "@/lib/template-gallery";
 
-export default function Home() {
+function Home() {
   const toast = useToast();
   const router = useRouter();
   const { resolvedTheme, setPreference } = useTheme();
+  // Gallery checkout (#792): an Active template links here with its locked
+  // fields as query params. Parse fail-closed — a partial/malformed link
+  // applies no template and is flagged, never silently prefilled.
+  const searchParams = useSearchParams();
+  const templateHandoff = parseInstantiateHandoffParams(
+    new URLSearchParams(searchParams.toString())
+  );
+  const invalidTemplateHandoff =
+    templateHandoff === null &&
+    hasInstantiateHandoffParams(new URLSearchParams(searchParams.toString()));
   const { address, signTransaction } = useWallet();
   const { t, formatToken } = useLocale();
   const [streams, setStreams] = useState<StreamView[]>([]);
@@ -556,10 +577,44 @@ export default function Home() {
       <div ref={createFormRef}>
       <StreamForm
         presetRequest={presetRequest}
+      <PayslipPanel address={address} />
+
+      {invalidTemplateHandoff && (
+        <p role="alert" className="err">
+          {galleryCopy.invalidHandoff}
+        </p>
+      )}
+
+      <StreamForm
+        key={
+          templateHandoff ? `template-${searchParams.toString()}` : "manual"
+        }
         sender={address}
+        templateHandoff={templateHandoff}
+        onCreateFromTemplate={async (args) => {
+          try {
+            const id = await createStreamFromTemplate(
+              address,
+              {
+                templateId: args.templateId,
+                templateVersion: args.templateVersion,
+                token: args.token,
+                recipient: args.recipient,
+                deposit: args.deposit,
+              },
+              signTransaction
+            );
+            rememberRecentRecipient(address, args.recipient, t);
+            toast.success(t("home.created", { id }));
+            await refresh(String(id));
+          } catch (e) {
+            toast.error(describeError(e));
+          }
+        }}
         onCreate={async (args) => {
           try {
             const id = await createStream(address, args, signTransaction);
+            rememberRecentRecipient(address, args.recipient, t);
             toast.success(t("home.created", { id }));
             await refresh(String(id));
           } catch (e) {
@@ -574,6 +629,9 @@ export default function Home() {
         onCreate={async (token, entries, cancelable) => {
           try {
             const ids = await createStreams(address, token, entries, cancelable, signTransaction);
+            for (const entry of entries) {
+              rememberRecentRecipient(address, entry.recipient, t);
+            }
             toast.success(
               t("home.batchCreated", {
                 count: ids.length,
@@ -856,5 +914,14 @@ export default function Home() {
         onClose={() => setHelpOpen(false)}
       />
     </main>
+  );
+}
+
+// useSearchParams needs a Suspense boundary for static prerendering.
+export default function HomePage() {
+  return (
+    <Suspense fallback={null}>
+      <Home />
+    </Suspense>
   );
 }

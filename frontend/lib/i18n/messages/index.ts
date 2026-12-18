@@ -125,11 +125,14 @@ export interface MessageParams {
   "payrollReport.combined": { currency: string; source: string; date: string; funded: string; claimed: string; refunded: string };
   "payrollReport.missing": { missing: string };
   "analytics.payrollUnavailable": { error: string };
+  "payrollBudgets.intro": { period: string };
+  "payrollBudgets.alert": { department: string; pct: number; threshold: number };
   "governance.timelockSeconds": { seconds: string };
   "governance.activeCount": { count: number };
   "payrollPlanning.runwayEnds": { date: string };
   "governance.timelockExpiresIn": { time: string };
   "governance.remaining": { time: string };
+  "payslip.done": { filename: string };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -242,11 +245,14 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "payrollReport.combined": { currency: "USD", source: "Manual", date: "2026-01-01", funded: "100", claimed: "40", refunded: "5" },
   "payrollReport.missing": { missing: "EURC" },
   "analytics.payrollUnavailable": { error: "indexer down" },
+  "payrollBudgets.intro": { period: "2026-06" },
+  "payrollBudgets.alert": { department: "eng", pct: 85, threshold: 80 },
   "governance.timelockSeconds": { seconds: "86400" },
   "governance.activeCount": { count: 3 },
   "payrollPlanning.runwayEnds": { date: "2026-01-01T00:00:00Z" },
   "governance.timelockExpiresIn": { time: "1h 2m" },
   "governance.remaining": { time: "1h 2m" },
+  "payslip.done": { filename: "payslip_emp-1_2026-11-01_2026-12-01_ab12cd34.html" },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */
